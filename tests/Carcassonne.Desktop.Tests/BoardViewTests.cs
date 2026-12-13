@@ -13,10 +13,9 @@ namespace Carcassonne.Desktop.Tests;
 public class BoardViewTests
 {
     [Fact]
-    public Task MainWindowShowsFourTilesAtTheirBoardCoordinates() => RunOnStaThread(() =>
+    public Task SampleBoardShowsFourTilesAtTheirBoardCoordinates() => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var view = CreateSampleBoard();
         var canvas = Assert.IsType<Canvas>(view.Content);
 
         var tiles = canvas.Children.OfType<Grid>()
@@ -31,7 +30,6 @@ public class BoardViewTests
         }, tiles);
         Assert.Equal(288, canvas.Width);
         Assert.Equal(192, canvas.Height);
-        window.Close();
     });
 
     [Theory]
@@ -141,13 +139,14 @@ public class BoardViewTests
     });
 
     [Fact]
-    public Task LeftClickAfterMouseWheelShowsTheSelectedCoordinates() => RunOnStaThread(() =>
+    public Task LeftClickAfterMouseWheelSelectsTheCellUnderTheCursor() => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var (window, view) = CreateSampleWindow();
         Canvas canvas = ArrangeBoard(view);
         Point tileCenter = canvas.TranslatePoint(new Point(48, 144), view);
         view.Pan(Mouse.GetPosition(view) - tileCenter);
+        BoardPosition? selected = null;
+        view.CellSelected += position => selected = position;
 
         var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, 120) { RoutedEvent = Mouse.MouseWheelEvent };
         var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent };
@@ -156,15 +155,14 @@ public class BoardViewTests
 
         Assert.True(wheel.Handled);
         Assert.True(click.Handled);
-        Assert.Equal("Каркассон — клетка (-1, 0)", window.Title);
+        Assert.Equal(new BoardPosition(-1, 0), selected);
         window.Close();
     });
 
     [Fact]
-    public Task MainWindowHighlightsOnlyTheSuppliedCells() => RunOnStaThread(() =>
+    public Task SampleBoardHighlightsOnlyTheSuppliedCells() => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var view = CreateSampleBoard();
         Canvas canvas = ArrangeBoard(view);
         RenderTargetBitmap image = RenderBoard(view);
 
@@ -181,7 +179,6 @@ public class BoardViewTests
 
         var background = Assert.IsType<SolidColorBrush>(view.Background);
         Assert.Equal(background.Color, ReadPixel(image, canvas.TranslatePoint(new Point(-48, 48), view)));
-        window.Close();
     });
 
     [Theory]
@@ -251,10 +248,9 @@ public class BoardViewTests
     });
 
     [Fact]
-    public Task MainWindowDrawsFiguresInTheirPlayerColors() => RunOnStaThread(() =>
+    public Task SampleBoardDrawsFiguresInTheirPlayerColors() => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var view = CreateSampleBoard();
         Canvas canvas = ArrangeBoard(view);
         RenderTargetBitmap image = RenderBoard(view);
 
@@ -265,7 +261,6 @@ public class BoardViewTests
         Assert.Equal(Colors.Firebrick, ReadPixel(image, city.TranslatePoint(new Point(12, 16), view)));
         Assert.Equal(Colors.RoyalBlue, ReadPixel(image, road.TranslatePoint(new Point(12, 16), view)));
         Assert.Null(field.Child);
-        window.Close();
     });
 
     [Theory]
@@ -275,8 +270,7 @@ public class BoardViewTests
     [InlineData(-1, 0, "road")]
     public Task SelectsTheFeatureAtItsMarkerAfterZoomAndPan(int x, int y, string featureId) => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var view = CreateSampleBoard();
         Canvas canvas = ArrangeBoard(view);
         var expected = new FeatureSegmentRef(new(x, y), featureId);
         Border marker = FindFeatureMarker(canvas, expected);
@@ -291,23 +285,23 @@ public class BoardViewTests
 
         Assert.Equal(expected.Position, selectedCell);
         Assert.Equal(expected, selectedFeature);
-        window.Close();
     });
 
     [Fact]
-    public Task LeftClickOnAFeatureMarkerShowsItsIdentifier() => RunOnStaThread(() =>
+    public Task LeftClickOnAFeatureMarkerSelectsThatFeature() => RunOnStaThread(() =>
     {
-        var window = new MainWindow();
-        var view = Assert.IsType<BoardView>(window.Content);
+        var (window, view) = CreateSampleWindow();
         Canvas canvas = ArrangeBoard(view);
         Border marker = FindFeatureMarker(canvas, new(new(-1, 0), "road"));
         view.Pan(Mouse.GetPosition(view) - marker.TranslatePoint(new Point(12, 12), view));
+        FeatureSegmentRef? selected = null;
+        view.FeatureSelected += feature => selected = feature;
         var click = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = Mouse.MouseDownEvent };
 
         view.RaiseEvent(click);
 
         Assert.True(click.Handled);
-        Assert.Equal("Каркассон — участок road (-1, 0)", window.Title);
+        Assert.Equal(new FeatureSegmentRef(new(-1, 0), "road"), selected);
         window.Close();
     });
 
@@ -432,6 +426,47 @@ public class BoardViewTests
 
         Color Pixel(int x, int y) => ReadPixel(image, canvas.TranslatePoint(new Point(x, y), view));
     });
+
+    private static BoardView CreateSampleBoard()
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile,
+            [new(-1, 0)] = TileRotation.Rotate(SampleTiles.StraightRoad, 90),
+            [new(0, -1)] = TileRotation.Rotate(SampleTiles.CityEnd, 180),
+            [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270)
+        });
+
+        view.ShowPlacements(SampleTiles.RoadEnd,
+        [
+            new(new(-2, 0), 270),
+            new(new(0, -2), 90),
+            new(new(1, 1), 180),
+            new(new(2, 0), 0)
+        ]);
+
+        var city = new FeatureSegmentRef(new(0, 0), "city");
+        var road = new FeatureSegmentRef(new(-1, 0), "road");
+        view.ShowFeatures(
+            new Dictionary<FeatureSegmentRef, Point>
+            {
+                [city] = new(0.5, 0.22),
+                [road] = new(0.84, 0.5),
+                [new(new(0, 0), "road")] = new(0.84, 0.5),
+                [new(new(0, 0), "field")] = new(0.5, 0.78)
+            },
+            [new("red", city), new("blue", road)],
+            new Dictionary<string, Brush> { ["red"] = Brushes.Firebrick, ["blue"] = Brushes.RoyalBlue });
+
+        return view;
+    }
+
+    private static (Window Window, BoardView View) CreateSampleWindow()
+    {
+        var view = CreateSampleBoard();
+        return (new Window { Content = view, Width = 960, Height = 640 }, view);
+    }
 
     private static Point EdgeSample(TileSide side, double size = 96) => side switch
     {
