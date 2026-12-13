@@ -1,0 +1,152 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using Carcassonne.Desktop.ViewModels;
+using Carcassonne.Desktop.Views;
+using Xunit;
+
+namespace Carcassonne.Desktop.Tests;
+
+public class ScreenNavigationTests
+{
+    [Fact]
+    public Task MainWindowStartsInTheMainMenu() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var shell = Assert.IsType<MainWindowViewModel>(window.DataContext);
+
+        Assert.IsType<MainMenuViewModel>(shell.CurrentScreen);
+        Assert.IsType<ContentControl>(window.Content);
+        window.Close();
+    });
+
+    [Theory]
+    [InlineData(typeof(MainMenuViewModel), typeof(MainMenuView))]
+    [InlineData(typeof(PlayerSetupViewModel), typeof(PlayerSetupView))]
+    [InlineData(typeof(RulesViewModel), typeof(RulesView))]
+    public Task WindowResourcesMapEveryScreenToItsView(Type screen, Type view) => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+
+        var template = Assert.IsType<DataTemplate>(window.TryFindResource(new DataTemplateKey(screen)));
+
+        Assert.IsType(view, template.LoadContent());
+        window.Close();
+    });
+
+    [Fact]
+    public Task ShellRendersTheScreenChosenByNavigation() => RunOnStaThread(() =>
+    {
+        var window = new MainWindow();
+        var shell = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        var host = Assert.IsType<ContentControl>(window.Content);
+        Arrange(host);
+        Assert.Single(FindVisualChildren<MainMenuView>(host));
+
+        shell.ShowRules();
+        Arrange(host);
+
+        Assert.Empty(FindVisualChildren<MainMenuView>(host));
+        Assert.Single(FindVisualChildren<RulesView>(host));
+        window.Close();
+    });
+
+    [Fact]
+    public Task MenuViewShowsThreeButtonsBoundToTheMenuCommands() => RunOnStaThread(() =>
+    {
+        var navigator = new RecordingNavigator();
+        int exits = 0;
+        var view = new MainMenuView { DataContext = new MainMenuViewModel(navigator, () => exits++) };
+        Arrange(view);
+
+        Button[] buttons = FindVisualChildren<Button>(view).ToArray();
+        Assert.Equal(
+            new[] { "Новая игра", "Правила игры", "Выход" },
+            buttons.Select(AutomationProperties.GetName));
+
+        foreach (Button button in buttons)
+        {
+            button.Command.Execute(null);
+        }
+
+        Assert.Equal(new[] { "ShowPlayerSetup", "ShowRules" }, navigator.Calls);
+        Assert.Equal(1, exits);
+    });
+
+    [Fact]
+    public Task BackButtonsOnBothScreensReturnToTheMenu() => RunOnStaThread(() =>
+    {
+        var navigator = new RecordingNavigator();
+        var setup = new PlayerSetupView { DataContext = new PlayerSetupViewModel(navigator) };
+        var rules = new RulesView { DataContext = new RulesViewModel(navigator) };
+
+        Arrange(setup);
+        Arrange(rules);
+        Button setupBack = Assert.Single(FindVisualChildren<Button>(setup));
+        Button rulesBack = Assert.Single(FindVisualChildren<Button>(rules));
+
+        setupBack.Command.Execute(null);
+        rulesBack.Command.Execute(null);
+
+        Assert.Equal(new[] { "ShowMainMenu", "ShowMainMenu" }, navigator.Calls);
+    });
+
+    [Fact]
+    public Task RulesViewRendersEverySection() => RunOnStaThread(() =>
+    {
+        var rules = new RulesViewModel(new RecordingNavigator());
+        var view = new RulesView { DataContext = rules };
+        Arrange(view);
+
+        ItemsControl list = Assert.Single(FindVisualChildren<ItemsControl>(view));
+
+        Assert.Equal(rules.Sections.Count, list.Items.Count);
+        Assert.True(rules.Sections.Count >= 10);
+    });
+
+    private static void Arrange(FrameworkElement element)
+    {
+        element.Measure(new Size(960, 640));
+        element.Arrange(new Rect(0, 0, 960, 640));
+        element.UpdateLayout();
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (T descendant in FindVisualChildren<T>(child))
+            {
+                yield return descendant;
+            }
+        }
+    }
+
+    private static Task RunOnStaThread(Action test)
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                test();
+                completion.SetResult();
+            }
+            catch (Exception exception)
+            {
+                completion.SetException(exception);
+            }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return completion.Task;
+    }
+}
