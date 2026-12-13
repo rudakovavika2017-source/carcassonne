@@ -1,3 +1,4 @@
+using Carcassonne.Core.Game;
 using Carcassonne.Desktop.Navigation;
 using ReactiveUI;
 
@@ -37,4 +38,8 @@ public class MainWindowViewModel : ReactiveObject, INavigator
 
     /// <inheritdoc />
     public void ShowRules() => CurrentScreen = new RulesViewModel(this);
+
+    /// <inheritdoc />
+    public void ShowGame(IReadOnlyList<GameRosterEntry> players) =>
+        CurrentScreen = new GameScreenViewModel(players, GameSetup.DemoMeepleSupply, ShowMainMenu);
 }
