@@ -11,4 +11,7 @@
     <DataTemplate DataType="{x:Type viewModels:RulesViewModel}">
         <views:RulesView />
     </DataTemplate>
+    <DataTemplate DataType="{x:Type viewModels:GameScreenViewModel}">
+        <views:GameScreenView />
+    </DataTemplate>
 </ResourceDictionary>

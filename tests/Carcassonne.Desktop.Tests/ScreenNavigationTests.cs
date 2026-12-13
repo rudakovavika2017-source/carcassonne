@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using Carcassonne.Core.Game;
 using Carcassonne.Desktop.ViewModels;
 using Carcassonne.Desktop.Views;
 using Xunit;
@@ -25,6 +26,7 @@ public class ScreenNavigationTests
     [InlineData(typeof(MainMenuViewModel), typeof(MainMenuView))]
     [InlineData(typeof(PlayerSetupViewModel), typeof(PlayerSetupView))]
     [InlineData(typeof(RulesViewModel), typeof(RulesView))]
+    [InlineData(typeof(GameScreenViewModel), typeof(GameScreenView))]
     public Task WindowResourcesMapEveryScreenToItsView(Type screen, Type view) => RunOnStaThread(() =>
     {
         var window = new MainWindow();
@@ -83,8 +85,8 @@ public class ScreenNavigationTests
 
         Arrange(setup);
         Arrange(rules);
-        Button setupBack = Assert.Single(FindVisualChildren<Button>(setup));
-        Button rulesBack = Assert.Single(FindVisualChildren<Button>(rules));
+        Button setupBack = FindVisualChildren<Button>(setup).Single(button => Equals(button.Content, "Назад в меню"));
+        Button rulesBack = FindVisualChildren<Button>(rules).Single(button => Equals(button.Content, "Назад в меню"));
 
         setupBack.Command.Execute(null);
         rulesBack.Command.Execute(null);
@@ -103,6 +105,57 @@ public class ScreenNavigationTests
 
         Assert.Equal(rules.Sections.Count, list.Items.Count);
         Assert.True(rules.Sections.Count >= 10);
+    });
+
+    [Fact]
+    public Task SetupViewShowsARowPerPlayer() => RunOnStaThread(() =>
+    {
+        var setup = new PlayerSetupViewModel(new RecordingNavigator());
+        setup.AddPlayer.Execute(null);
+        var view = new PlayerSetupView { DataContext = setup };
+        Arrange(view);
+
+        ItemsControl rows = FindVisualChildren<ItemsControl>(view)
+            .Single(control => ReferenceEquals(control.ItemsSource, setup.Players));
+
+        Assert.Equal(3, rows.Items.Count);
+        Assert.Equal(
+            new[] { "Добавить игрока", "Начать игру", "Назад в меню" },
+            FindVisualChildren<Button>(view)
+                .Select(button => button.Content)
+                .OfType<string>()
+                .Where(content => content != "✕"));
+    });
+
+    [Fact]
+    public Task SetupViewDisablesStartWhileANameIsMissing() => RunOnStaThread(() =>
+    {
+        var setup = new PlayerSetupViewModel(new RecordingNavigator());
+        setup.Players[0].Name = string.Empty;
+        var view = new PlayerSetupView { DataContext = setup };
+        Arrange(view);
+
+        Button start = FindVisualChildren<Button>(view).Single(button => Equals(button.Content, "Начать игру"));
+
+        Assert.False(start.IsEnabled);
+    });
+
+    [Fact]
+    public Task GameScreenViewShowsEveryPlayer() => RunOnStaThread(() =>
+    {
+        GameRosterEntry[] players =
+        [
+            new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
+            new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
+        ];
+        var screen = new GameScreenViewModel(players, GameSetup.DemoMeepleSupply, () => { });
+        var view = new GameScreenView { DataContext = screen };
+        Arrange(view);
+
+        ItemsControl list = Assert.Single(FindVisualChildren<ItemsControl>(view));
+
+        Assert.Equal(2, list.Items.Count);
+        Assert.Equal(2, FindVisualChildren<TextBlock>(view).Count(text => text.Text == "фигурок: 5"));
     });
 
     private static void Arrange(FrameworkElement element)
