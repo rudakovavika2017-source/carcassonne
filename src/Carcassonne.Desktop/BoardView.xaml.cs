@@ -16,10 +16,12 @@ public partial class BoardView : UserControl
     private const double FeatureMarkerSize = 24;
     private readonly MatrixTransform boardTransform = new();
     private readonly Dictionary<BoardPosition, (TileDefinition Tile, Canvas Layer)> featureLayers = new();
-    private Dictionary<BoardPosition, (Border Highlight, TileDefinition Tile)> placementOptions = new();
+    private readonly Dictionary<BoardPosition, Border> placementCells = new();
+    private TileDefinition? placementTile;
     private BoardPosition topLeftCell;
     private Point? dragPoint;
     private Border? previewHighlight;
+    private Grid? pendingPreview;
 
     public event Action<BoardPosition>? CellSelected;
     public event Action<FeatureSegmentRef>? FeatureSelected;
@@ -33,7 +35,9 @@ public partial class BoardView : UserControl
     public void ShowTiles(IReadOnlyDictionary<BoardPosition, TileDefinition> tiles)
     {
         ClearPreview();
-        placementOptions.Clear();
+        pendingPreview = null;
+        placementCells.Clear();
+        placementTile = null;
         featureLayers.Clear();
         BoardCanvas.Children.Clear();
         BoardCanvas.Width = 0;
@@ -51,7 +55,7 @@ public partial class BoardView : UserControl
 
         foreach (var (position, tile) in tiles)
         {
-            Grid tileView = CreateTile(position, tile);
+            Grid tileView = CreateTile(tile);
             var layer = new Canvas();
             tileView.Children.Add(layer);
             featureLayers.Add(position, (tile, layer));
@@ -120,14 +124,20 @@ public partial class BoardView : UserControl
         return figure;
     }
 
-    public void ShowPlacements(TileDefinition tile, IReadOnlyList<TilePlacement> placements)
+    // Плитка уже повёрнута, поэтому во всех подсвеченных клетках она показывается одинаково.
+    public void ShowPlacements(TileDefinition? tile, IReadOnlyList<BoardPosition> cells)
     {
-        var options = new Dictionary<BoardPosition, (Border Highlight, TileDefinition Tile)>();
-        foreach (TilePlacement placement in placements)
-        {
-            if (options.ContainsKey(placement.Position))
-                continue;
+        ClearPreview();
+        foreach (Border highlight in placementCells.Values)
+            BoardCanvas.Children.Remove(highlight);
 
+        placementCells.Clear();
+        placementTile = tile;
+        if (tile is null)
+            return;
+
+        foreach (BoardPosition cell in cells.Distinct())
+        {
             var highlight = new Border
             {
                 Width = TileSize,
@@ -137,35 +147,29 @@ public partial class BoardView : UserControl
                 BorderThickness = new Thickness(1),
                 IsHitTestVisible = false
             };
-            TileDefinition rotated = TileRotation.Rotate(tile, placement.RotationDegrees);
-            options.Add(placement.Position, (highlight, rotated));
+            placementCells.Add(cell, highlight);
+            AddToCell(highlight, cell);
         }
-
-        ClearPreview();
-        foreach (var option in placementOptions.Values)
-            BoardCanvas.Children.Remove(option.Highlight);
-
-        placementOptions = options;
-        foreach (var (position, option) in placementOptions)
-            AddToCell(option.Highlight, position);
     }
 
     public void PreviewPlacementAt(Point point)
     {
-        if (GetCellAt(point) is not BoardPosition cell || !placementOptions.TryGetValue(cell, out var option))
+        if (GetCellAt(point) is not BoardPosition cell ||
+            placementTile is not { } tile ||
+            !placementCells.TryGetValue(cell, out Border? highlight))
         {
             ClearPreview();
             return;
         }
 
-        if (previewHighlight == option.Highlight)
+        if (previewHighlight == highlight)
             return;
 
         ClearPreview();
-        Grid preview = CreateTile(cell, option.Tile, TileSize - 2);
+        Grid preview = CreateTile(tile, TileSize - 2);
         preview.Opacity = 0.7;
-        option.Highlight.Child = preview;
-        previewHighlight = option.Highlight;
+        highlight.Child = preview;
+        previewHighlight = highlight;
     }
 
     private void ClearPreview()
@@ -175,6 +179,53 @@ public partial class BoardView : UserControl
 
         previewHighlight.Child = null;
         previewHighlight = null;
+    }
+
+    // Плитка занимает клетку целиком, как и выложенная, поэтому рисунок и рамка не съезжают.
+    public void ShowPendingPlacement(BoardPosition position, TileDefinition tile)
+    {
+        ClearPendingPlacement();
+
+        Grid pending = CreateTile(tile);
+        pending.Opacity = 0.9;
+        pending.Children.Add(new Border
+        {
+            BorderBrush = Brushes.Goldenrod,
+            BorderThickness = new Thickness(2),
+            IsHitTestVisible = false
+        });
+        pendingPreview = pending;
+        AddToCell(pending, position);
+    }
+
+    public void ClearPendingPlacement()
+    {
+        if (pendingPreview is null)
+            return;
+
+        BoardCanvas.Children.Remove(pendingPreview);
+        pendingPreview = null;
+    }
+
+    public void CenterOn(BoardPosition position)
+    {
+        if (!(ActualWidth > 0) || !(ActualHeight > 0) || !(BoardCanvas.Width > 0) || !(BoardCanvas.Height > 0))
+            return;
+
+        var center = new Point(
+            (position.X - (double)topLeftCell.X + 0.5) * TileSize,
+            (position.Y - (double)topLeftCell.Y + 0.5) * TileSize);
+
+        // Холст выровнен по центру, а разметка после смены размера поля ещё старая,
+        // поэтому его место на экране считаем сами.
+        var origin = new Point(
+            (ActualWidth - BoardCanvas.Width) / 2,
+            (ActualHeight - BoardCanvas.Height) / 2);
+        Point scaled = boardTransform.Matrix.Transform(center);
+        Point onScreen = new(origin.X + scaled.X, origin.Y + scaled.Y);
+
+        // Сдвиг поля задаётся в точках экрана, поэтому масштаб тут не участвует.
+        Pan(new Vector(ActualWidth / 2 - onScreen.X, ActualHeight / 2 - onScreen.Y));
     }
 
     private void AddToCell(FrameworkElement element, BoardPosition position)
@@ -300,7 +351,7 @@ public partial class BoardView : UserControl
         dragPoint = null;
     }
 
-    private static Grid CreateTile(BoardPosition position, TileDefinition tile, double size = TileSize)
+    private static Grid CreateTile(TileDefinition tile, double size = TileSize)
     {
         var tileView = new Grid
         {
@@ -309,17 +360,6 @@ public partial class BoardView : UserControl
         };
 
         tileView.Children.Add(new TileArtwork(tile) { IsHitTestVisible = false });
-        tileView.Children.Add(new TextBlock
-        {
-            Text = $"({position.X}, {position.Y})",
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Margin = new Thickness(4, 0, 0, 3),
-            Padding = new Thickness(2, 0, 2, 0),
-            Background = Brushes.FloralWhite,
-            Foreground = Brushes.DarkSlateGray,
-            FontSize = 10
-        });
 
         return tileView;
     }

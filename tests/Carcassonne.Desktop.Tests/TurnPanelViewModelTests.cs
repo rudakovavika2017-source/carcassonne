@@ -21,7 +21,7 @@ public class TurnPanelViewModelTests
         Assert.Equal(3, panel.PhaseCount);
         Assert.Equal("Выложить плитку", panel.PhaseTitle);
         Assert.Equal("Аня", panel.ActivePlayer.Name);
-        Assert.True(panel.CanPlaceTile);
+
         Assert.False(panel.CanPlaceMeeple);
         Assert.False(panel.CanSkipMeeple);
         Assert.False(panel.CanEndTurn);
@@ -54,7 +54,7 @@ public class TurnPanelViewModelTests
         Assert.Equal("Поставить или пропустить фигурку", panel.PhaseTitle);
         Assert.True(panel.CanPlaceMeeple);
         Assert.True(panel.CanSkipMeeple);
-        Assert.False(panel.CanPlaceTile);
+
         Assert.False(panel.CanEndTurn);
     }
 
@@ -70,7 +70,7 @@ public class TurnPanelViewModelTests
         Assert.Equal(3, panel.PhaseNumber);
         Assert.Equal("Начислить очки и передать ход", panel.PhaseTitle);
         Assert.True(panel.CanEndTurn);
-        Assert.False(panel.CanPlaceTile);
+
         Assert.False(panel.CanPlaceMeeple);
         Assert.False(panel.CanSkipMeeple);
     }
@@ -81,7 +81,6 @@ public class TurnPanelViewModelTests
         GameState state = StartDemo("Аня", "Боря");
 
         TurnPanelViewModel firstStep = CreatePanel(state, "Аня", "Боря");
-        Assert.True(firstStep.PlaceTile.CanExecute(null));
         Assert.False(firstStep.PlaceMeeple.CanExecute(null));
         Assert.False(firstStep.SkipMeeple.CanExecute(null));
         Assert.False(firstStep.EndTurn.CanExecute(null));
@@ -89,7 +88,7 @@ public class TurnPanelViewModelTests
         PlaceFirstTile(state);
 
         TurnPanelViewModel secondStep = CreatePanel(state, "Аня", "Боря");
-        Assert.False(secondStep.PlaceTile.CanExecute(null));
+
         Assert.True(secondStep.PlaceMeeple.CanExecute(null));
         Assert.True(secondStep.SkipMeeple.CanExecute(null));
         Assert.False(secondStep.EndTurn.CanExecute(null));
@@ -130,7 +129,7 @@ public class TurnPanelViewModelTests
     {
         GameState state = StartDemo("Аня", "Боря");
 
-        Assert.Equal("Выбери место и поворот плитки", CreatePanel(state, "Аня", "Боря").PhaseHint);
+        Assert.Equal("Поверни плитку и выбери место", CreatePanel(state, "Аня", "Боря").PhaseHint);
 
         PlaceFirstTile(state);
 
@@ -199,7 +198,7 @@ public class TurnPanelViewModelTests
     public void DemoDeckFillsTheDemoGameSize()
     {
         IReadOnlyList<TileDefinition> deck = DemoPosition.DemoDeck();
-        GameSnapshot snapshot = DemoPosition.Create(["Аня", "Боря"]);
+        GameSnapshot snapshot = DemoPosition.CreateSession(["Аня", "Боря"]).Snapshot();
 
         Assert.Equal(GameSetup.DemoTileCount - 1, deck.Count);
         Assert.Equal(deck.Count, snapshot.DrawPile.Count);

@@ -21,13 +21,15 @@ public class BoardViewTests
         var tiles = canvas.Children.OfType<Grid>()
             .OrderBy(Canvas.GetLeft)
             .ThenBy(Canvas.GetTop)
-            .Select(tile => (tile.Children.OfType<TextBlock>().Single().Text, Canvas.GetLeft(tile), Canvas.GetTop(tile)))
+            .Select(tile => (Canvas.GetLeft(tile), Canvas.GetTop(tile)))
             .ToArray();
 
         Assert.Equal(new[]
         {
-            ("(-1, 0)", 0d, 96d), ("(0, -1)", 96d, 0d), ("(0, 0)", 96d, 96d), ("(1, 0)", 192d, 96d)
+            (0d, 96d), (96d, 0d), (96d, 96d), (192d, 96d)
         }, tiles);
+        // Клетки не подписаны: место плитки видно по самому полю, а не по тексту.
+        Assert.All(canvas.Children.OfType<Grid>(), tile => Assert.Empty(tile.Children.OfType<TextBlock>()));
         Assert.Equal(288, canvas.Width);
         Assert.Equal(192, canvas.Height);
     });
@@ -67,7 +69,7 @@ public class BoardViewTests
         {
             [new(0, 0)] = SampleTiles.StartingTile
         });
-        view.ShowPlacements(SampleTiles.RoadEnd, [new(new(-1, 0), 270)]);
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         view.PreviewPlacementAt(canvas.TranslatePoint(new Point(-48, 48), view));
 
@@ -190,12 +192,7 @@ public class BoardViewTests
     {
         var view = new BoardView();
         view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
-        view.ShowPlacements(SampleTiles.RoadEnd,
-        [
-            new(new(-1, 0), angle),
-            new(new(-1, 0), angle + 90),
-            new(new(0, 1), 180)
-        ]);
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, angle), [new(-1, 0), new(0, 1)]);
         Canvas canvas = ArrangeBoard(view);
         view.ZoomAt(new Point(330, 200), 120);
         view.Pan(new Vector(61, -32));
@@ -230,7 +227,7 @@ public class BoardViewTests
     {
         var view = new BoardView();
         view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
-        view.ShowPlacements(SampleTiles.RoadEnd, [new(new(-1, 0), 270)]);
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
         Canvas canvas = ArrangeBoard(view);
         var highlight = Assert.Single(canvas.Children.OfType<Border>());
         view.Pan(Mouse.GetPosition(view) - canvas.TranslatePoint(new Point(-48, 48), view));
@@ -242,9 +239,25 @@ public class BoardViewTests
         Assert.Null(highlight.Child);
 
         view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
-        view.ShowPlacements(SampleTiles.RoadEnd, []);
+        view.ShowPlacements(null, []);
         Assert.Empty(canvas.Children.OfType<Border>());
         Assert.Null(highlight.Child);
+    });
+
+    [Fact]
+    public Task ARotationWithNoCellsLeavesTheBoardWithoutHighlights() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270), [new(-1, 0)]);
+        Canvas canvas = ArrangeBoard(view);
+        Assert.Single(canvas.Children.OfType<Border>());
+
+        // Поворот, в котором плитке некуда встать: подсветки нет, и курсор ничего не добавляет.
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 0), []);
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseMoveEvent });
+
+        Assert.Empty(canvas.Children.OfType<Border>());
     });
 
     [Fact]
@@ -427,6 +440,78 @@ public class BoardViewTests
         Color Pixel(int x, int y) => ReadPixel(image, canvas.TranslatePoint(new Point(x, y), view));
     });
 
+    [Fact]
+    public Task PendingPlacementStaysInItsCellUntilItIsCleared() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        Canvas canvas = ArrangeBoard(view);
+
+        view.ShowPendingPlacement(new(1, 0), SampleTiles.RoadEnd);
+
+        Grid pending = Assert.Single(canvas.Children.OfType<Grid>(), tile => tile.Opacity < 1);
+        Assert.Equal((96d, 0d), (Canvas.GetLeft(pending), Canvas.GetTop(pending)));
+        // Плитка занимает клетку целиком, как выложенная, поэтому рисунок и рамка не съезжают.
+        Assert.Equal((96d, 96d), (pending.Width, pending.Height));
+        Border frame = Assert.Single(pending.Children.OfType<Border>());
+        Assert.Equal(Brushes.Goldenrod, frame.BorderBrush);
+        Assert.Equal(new Thickness(2), frame.BorderThickness);
+
+        // Дальний угол клетки закрашен плиткой, а не пустым полем: рисунок не съехал влево вверх.
+        var background = Assert.IsType<SolidColorBrush>(view.Background);
+        RenderTargetBitmap image = RenderBoard(view);
+        Color corner = ReadPixel(image, canvas.TranslatePoint(new Point(190, 94), view));
+        Assert.NotEqual(background.Color, corner);
+
+        // подсветка клеток и уход мыши закреплённую плитку не трогают
+        view.ShowPlacements(SampleTiles.RoadEnd, [new(1, 0)]);
+        view.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = Mouse.MouseLeaveEvent });
+        Assert.Same(pending, Assert.Single(canvas.Children.OfType<Grid>(), tile => tile.Opacity < 1));
+
+        view.ClearPendingPlacement();
+        Assert.DoesNotContain(canvas.Children.OfType<Grid>(), tile => tile.Opacity < 1);
+    });
+
+    [Fact]
+    public Task CenteringMovesTheCellToTheMiddleOfTheView() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile,
+            [new(4, 3)] = SampleTiles.StraightRoad
+        });
+        Canvas canvas = ArrangeBoard(view);
+        view.ZoomAt(new Point(140, 120), 240);
+
+        view.CenterOn(new(4, 3));
+
+        Point center = canvas.TranslatePoint(new Point(4 * 96 + 48, 3 * 96 + 48), view);
+        Assert.Equal(view.ActualWidth / 2, center.X, 6);
+        Assert.Equal(view.ActualHeight / 2, center.Y, 6);
+    });
+
+    [Fact]
+    public Task CenteringKeepsTheCellInTheMiddleWhenTheBoardJustGrew() => RunOnStaThread(() =>
+    {
+        var view = new BoardView();
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition> { [new(0, 0)] = SampleTiles.StartingTile });
+        ArrangeBoard(view);
+
+        // плитка подтверждена: поле стало шире, а разметка об этом ещё не знает
+        view.ShowTiles(new Dictionary<BoardPosition, TileDefinition>
+        {
+            [new(0, 0)] = SampleTiles.StartingTile,
+            [new(1, 0)] = SampleTiles.StraightRoad
+        });
+        view.CenterOn(new(1, 0));
+
+        Canvas canvas = ArrangeBoard(view);
+        Point center = canvas.TranslatePoint(new Point(96 + 48, 48), view);
+        Assert.Equal(view.ActualWidth / 2, center.X, 1);
+        Assert.Equal(view.ActualHeight / 2, center.Y, 1);
+    });
+
     private static BoardView CreateSampleBoard()
     {
         var view = new BoardView();
@@ -438,12 +523,12 @@ public class BoardViewTests
             [new(1, 0)] = TileRotation.Rotate(SampleTiles.CurvedRoad, 270)
         });
 
-        view.ShowPlacements(SampleTiles.RoadEnd,
+        view.ShowPlacements(TileRotation.Rotate(SampleTiles.RoadEnd, 270),
         [
-            new(new(-2, 0), 270),
-            new(new(0, -2), 90),
-            new(new(1, 1), 180),
-            new(new(2, 0), 0)
+            new(-2, 0),
+            new(0, -2),
+            new(1, 1),
+            new(2, 0)
         ]);
 
         var city = new FeatureSegmentRef(new(0, 0), "city");

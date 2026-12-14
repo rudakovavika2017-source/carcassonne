@@ -1,16 +1,15 @@
+using Carcassonne.Application.Game;
 using Carcassonne.Core.Game;
 using Carcassonne.Core.Tiles;
 
 namespace Carcassonne.Desktop.ViewModels;
 
-/// <summary>Демонстрационная партия для экрана игры.</summary>
+// Демонстрационная партия для экрана игры.
 public static class DemoPosition
 {
-    /// <summary>Создаёт снимок начала демо-партии с заданными игроками.</summary>
-    public static GameSnapshot Create(IEnumerable<string> playerIds) =>
-        GameState.Start(GameSetup.CreateDemo(playerIds, DemoDeck())).CaptureSnapshot();
+    public static GameSession CreateSession(IEnumerable<string> playerIds) =>
+        new(GameState.Start(GameSetup.CreateDemo(playerIds, DemoDeck())));
 
-    /// <summary>Колода демо-партии из образцов плиток.</summary>
     public static IReadOnlyList<TileDefinition> DemoDeck()
     {
         TileDefinition[] kinds =
@@ -28,7 +27,7 @@ public static class DemoPosition
             SampleTiles.MonasteryWithRoad
         ];
 
-        // Демо-партия состоит из 48 плиток: стартовая плитка и 47 плиток колоды.
+        // 48 плиток: стартовая плюс 47 в колоде.
         int count = GameSetup.DemoTileCount - 1;
         var deck = new List<TileDefinition>(count);
         while (deck.Count < count)

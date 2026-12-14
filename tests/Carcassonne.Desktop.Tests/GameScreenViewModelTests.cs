@@ -1,4 +1,4 @@
-using Carcassonne.Core.Game;
+﻿using Carcassonne.Core.Game;
 using Carcassonne.Desktop.ViewModels;
 using Xunit;
 
@@ -11,7 +11,7 @@ public class GameScreenViewModelTests
     {
         GameRosterEntry[] players = [Entry(1, "Аня", "red"), Entry(2, "Боря", "blue")];
 
-        var screen = new GameScreenViewModel(players, DemoPosition.Create(["Аня", "Боря"]), () => { });
+        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { });
 
         Assert.Equal("Партия", screen.Title);
         Assert.Equal(new[] { "Аня", "Боря" }, screen.Panel.Rows.Select(row => row.Name));
@@ -57,7 +57,7 @@ public class GameScreenViewModelTests
         var screen = Assert.IsType<GameScreenViewModel>(shell.CurrentScreen);
         Assert.Equal(new[] { "Игрок 1", "Игрок 2" }, screen.Panel.Rows.Select(row => row.Name));
         Assert.Equal(new[] { "red", "blue" }, screen.Panel.Rows.Select(row => row.Color.Key));
-        Assert.True(screen.Panel.CanPlaceTile);
+        Assert.NotNull(screen.Field.Tile);
     }
 
     private static GameRosterEntry Entry(int number, string name, string colorKey) =>
