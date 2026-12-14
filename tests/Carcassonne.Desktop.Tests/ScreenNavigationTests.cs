@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
-using Carcassonne.Core.Game;
 using Carcassonne.Desktop.ViewModels;
 using Carcassonne.Desktop.Views;
 using Xunit;
@@ -141,21 +140,41 @@ public class ScreenNavigationTests
     });
 
     [Fact]
-    public Task GameScreenViewShowsEveryPlayer() => RunOnStaThread(() =>
+    public Task GameScreenViewShowsTheTurnPanel() => RunOnStaThread(() =>
     {
         GameRosterEntry[] players =
         [
             new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
             new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
         ];
-        var screen = new GameScreenViewModel(players, GameSetup.DemoMeepleSupply, () => { });
+        var screen = new GameScreenViewModel(players, DemoPosition.Create(["Аня", "Боря"]), () => { });
         var view = new GameScreenView { DataContext = screen };
         Arrange(view);
 
-        ItemsControl list = Assert.Single(FindVisualChildren<ItemsControl>(view));
+        ItemsControl rows = FindVisualChildren<ItemsControl>(view)
+            .Single(control => ReferenceEquals(control.ItemsSource, screen.Panel.Rows));
+        ItemsControl steps = FindVisualChildren<ItemsControl>(view)
+            .Single(control => ReferenceEquals(control.ItemsSource, screen.Panel.Steps));
+        var buttons = FindVisualChildren<Button>(view)
+            .ToDictionary(button => button.Content as string ?? string.Empty);
+        var texts = FindVisualChildren<TextBlock>(view).ToArray();
+        var tileHost = (ContentControl)view.FindName("TileHost")!;
 
-        Assert.Equal(2, list.Items.Count);
-        Assert.Equal(2, FindVisualChildren<TextBlock>(view).Count(text => text.Text == "фигурок: 5"));
+        Assert.Equal(2, rows.Items.Count);
+        Assert.Equal(3, steps.Items.Count);
+        string[] expectedButtons =
+        [
+            "Поставить плитку", "Поставить фигурку", "Пропустить фигурку", "Закончить ход", "Назад в меню"
+        ];
+        Assert.Equal(expectedButtons.Order().ToArray(), buttons.Keys.Order().ToArray());
+        Assert.True(buttons["Поставить плитку"].IsEnabled);
+        Assert.False(buttons["Поставить фигурку"].IsEnabled);
+        Assert.False(buttons["Пропустить фигурку"].IsEnabled);
+        Assert.False(buttons["Закончить ход"].IsEnabled);
+        Assert.Contains(texts, text => text.Text == screen.Panel.PhaseTitle);
+        Assert.Contains(texts, text => text.Text == screen.Panel.PhaseHint);
+        Assert.Contains(texts, text => text.Text == screen.Panel.ActivePlayer.Name);
+        Assert.NotNull(tileHost.Content);
     });
 
     private static void Arrange(FrameworkElement element)

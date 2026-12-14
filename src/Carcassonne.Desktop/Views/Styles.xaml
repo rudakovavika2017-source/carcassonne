@@ -82,6 +82,17 @@
         </Style.Triggers>
     </Style>
 
+    <Style x:Key="ScoreRowStyle" TargetType="Border">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,5" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                <Setter Property="Background" Value="#F2DEB2" />
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
     <Style x:Key="ColorSwatchStyle" TargetType="Button">
         <Setter Property="Width" Value="38" />
         <Setter Property="Height" Value="38" />
@@ -111,6 +122,75 @@
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="PlateStyle" TargetType="Border">
+        <Setter Property="Background">
+            <Setter.Value>
+                <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/ButtonPlate.png"
+                            Stretch="Fill" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PlateButtonStyle" TargetType="Button">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FontFamily" Value="Georgia" />
+        <Setter Property="FontSize" Value="16" />
+        <Setter Property="Foreground" Value="#3A2412" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border>
+                            <Border.Background>
+                                <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/ButtonPlate.png"
+                                            Stretch="Fill" />
+                            </Border.Background>
+                        </Border>
+                        <Border x:Name="Veil">
+                            <Border.OpacityMask>
+                                <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/ButtonPlate.png"
+                                            Stretch="Fill" />
+                            </Border.OpacityMask>
+                        </Border>
+                        <ContentPresenter Margin="16,0"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Veil" Property="Background" Value="#22FFFFFF" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Veil" Property="Background" Value="#33000000" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Veil" Property="Background" Value="#96F3E8D2" />
+                            <Setter Property="Foreground" Value="#A08B6E" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="PhasePlateStyle" TargetType="Border">
+        <Setter Property="Background">
+            <Setter.Value>
+                <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/PhasePlate.png"
+                            Stretch="Fill" />
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="ActivePlayerPlateStyle" TargetType="Border">
+        <Setter Property="Background">
+            <Setter.Value>
+                <ImageBrush ImageSource="pack://application:,,,/Carcassonne.Desktop;component/Assets/ActivePlayerPlate.png"
+                            Stretch="Fill" />
             </Setter.Value>
         </Setter>
     </Style>
