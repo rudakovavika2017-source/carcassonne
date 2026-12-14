@@ -147,7 +147,7 @@ public class ScreenNavigationTests
             new GameRosterEntry(1, "Аня", PlayerPalette.ByKey("red")),
             new GameRosterEntry(2, "Боря", PlayerPalette.ByKey("blue"))
         ];
-        var screen = new GameScreenViewModel(players, DemoPosition.Create(["Аня", "Боря"]), () => { });
+        var screen = new GameScreenViewModel(players, DemoPosition.CreateSession(["Аня", "Боря"]), () => { });
         var view = new GameScreenView { DataContext = screen };
         Arrange(view);
 
@@ -164,10 +164,13 @@ public class ScreenNavigationTests
         Assert.Equal(3, steps.Items.Count);
         string[] expectedButtons =
         [
-            "Поставить плитку", "Поставить фигурку", "Пропустить фигурку", "Закончить ход", "Назад в меню"
+            "Поставить плитку", "Повернуть плитку", "Поставить фигурку", "Пропустить фигурку",
+            "Закончить ход", "Назад в меню"
         ];
         Assert.Equal(expectedButtons.Order().ToArray(), buttons.Keys.Order().ToArray());
-        Assert.True(buttons["Поставить плитку"].IsEnabled);
+        Assert.False(buttons["Поставить плитку"].IsEnabled);
+        // Прямую дорогу можно повернуть к вертикали, хотя на одном стартовом тайле ей там некуда встать.
+        Assert.True(buttons["Повернуть плитку"].IsEnabled);
         Assert.False(buttons["Поставить фигурку"].IsEnabled);
         Assert.False(buttons["Пропустить фигурку"].IsEnabled);
         Assert.False(buttons["Закончить ход"].IsEnabled);
@@ -175,6 +178,13 @@ public class ScreenNavigationTests
         Assert.Contains(texts, text => text.Text == screen.Panel.PhaseHint);
         Assert.Contains(texts, text => text.Text == screen.Panel.ActivePlayer.Name);
         Assert.NotNull(tileHost.Content);
+        Assert.Single(FindVisualChildren<BoardView>(view));
+
+        screen.Field.Select(screen.Field.Cells[0]);
+        Arrange(view);
+
+        Assert.True(buttons["Поставить плитку"].IsEnabled);
+        Assert.Contains(texts, text => text.Text == screen.Field.PlacementText);
     });
 
     private static void Arrange(FrameworkElement element)

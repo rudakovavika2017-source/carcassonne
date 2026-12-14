@@ -42,6 +42,6 @@ public class MainWindowViewModel : ReactiveObject, INavigator
     public void ShowGame(IReadOnlyList<GameRosterEntry> players)
     {
         string[] names = [.. players.Select(entry => entry.Name)];
-        CurrentScreen = new GameScreenViewModel(players, DemoPosition.Create(names), ShowMainMenu);
+        CurrentScreen = new GameScreenViewModel(players, DemoPosition.CreateSession(names), ShowMainMenu);
     }
 }
